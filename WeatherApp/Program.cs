@@ -1,10 +1,45 @@
 using System.Text.Json;
+using AutoMapper;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using System.Security.Cryptography;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHttpClient("weather", client => client.Timeout = TimeSpan.FromSeconds(10));
+var tokenKey = RandomNumberGenerator.GetBytes(32);
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = false,
+        ValidateAudience = false,
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = new SymmetricSecurityKey(tokenKey),
+        ValidateLifetime = true
+    });
+builder.Services.AddAuthorization();
+builder.Services.AddDbContext<ReviewDb>(options => options.UseSqlite("Data Source=reviews.db"));
+builder.Services.AddSingleton<IMapper>(new MapperConfiguration(options =>
+{
+    options.CreateMap<ReviewInput, ProductReview>();
+    options.CreateMap<ProductReview, ReviewDto>()
+        .ForMember(x => x.Username, option => option.MapFrom(x => x.User.Username));
+}, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateMapper());
 var app = builder.Build();
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<ReviewDb>();
+    db.Database.EnsureCreated();
+    if (!db.Products.Any())
+    {
+        db.Products.AddRange(new Product { Name = "Laptop" }, new Product { Name = "Headphones" }, new Product { Name = "Keyboard" });
+        db.SaveChanges();
+    }
+}
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapGet("/api/weather", async (string city, IHttpClientFactory factory) =>
 {
     if (string.IsNullOrWhiteSpace(city)) return Results.BadRequest(new { error = "Enter a city." });
@@ -49,4 +84,5 @@ app.MapGet("/api/weather", async (string city, IHttpClientFactory factory) =>
     catch (TaskCanceledException) { return Results.Problem("Weather service timed out.", statusCode: 504); }
     catch (JsonException) { return Results.Problem("Weather data is invalid.", statusCode: 502); }
 });
+app.MapReviews(tokenKey);
 app.Run();
