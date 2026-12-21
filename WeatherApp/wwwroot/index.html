@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>City Weather</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; margin: 0; background: #eef3f8; color: #172433; }
+    main { max-width: 540px; margin: 10vh auto; padding: 28px; background: white; border-radius: 16px; box-shadow: 0 10px 35px #17243318; }
+    form { display: flex; gap: 8px; }
+    input { flex: 1; min-width: 0; padding: 12px; border: 1px solid #adbac8; border-radius: 8px; }
+    button { padding: 12px 18px; border: 0; border-radius: 8px; background: #2864d8; color: white; cursor: pointer; }
+    #result { margin-top: 22px; }
+    .error { color: #b42318; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>City Weather</h1>
+    <form id="search">
+      <input id="city" name="city" placeholder="Enter city" required>
+      <button>Search</button>
+    </form>
+    <section id="result" aria-live="polite"></section>
+  </main>
+  <script>
+    const form = document.querySelector("#search");
+    const result = document.querySelector("#result");
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      result.textContent = "Loading...";
+      try {
+        const city = new FormData(form).get("city").trim();
+        const response = await fetch("/api/weather?city=" + encodeURIComponent(city));
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || data.detail || "Request failed.");
+        result.className = "";
+        result.replaceChildren();
+        const heading = document.createElement("h2");
+        heading.textContent = data.city + ", " + data.country;
+        const details = document.createElement("p");
+        details.textContent = data.temperature + " °C · " + data.condition + " · Humidity " + data.humidity + "% · Wind " + data.windSpeed + " km/h";
+        result.append(heading, details);
+      } catch (error) {
+        result.textContent = error.message;
+        result.className = "error";
+      }
+    });
+  </script>
+</body>
+</html>
